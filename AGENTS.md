@@ -63,7 +63,7 @@ config.yml           # Re:VIEW設定ファイル
 - **一三 我が子の教育** (`contents/chaps/13_education_of_my_children.re`): 画像: 209.jpg
 - **一四 欧米漫遊の思出** (`contents/chaps/14_memories_of_travels_abroad.re`): 画像: 233.jpg
 - **一五 生は悲し** (`contents/chaps/15_sorrow_of_life.re`): 画像: 249.jpg
-- **一六 略歴** (`contents/chaps/16_biography.re`): 画像: 259.jpg〜269.jpg（未着手。見出しのみで本文は未転記。転記後は `catalog.yml` の該当行のコメントアウトを解除すること）
+- **一六 略歴** (`contents/chaps/16_biography.re`): 画像: 259.jpg（本文は265.jpgまで。266.jpgは奥付、267.jpg以降は白紙・表紙）
 
 ---
 

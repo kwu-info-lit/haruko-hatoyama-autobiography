@@ -344,6 +344,13 @@ rt {
   line-height: 1.2 !important;
 }
 
+/* 傍点 */
+span.bou {
+  -epub-text-emphasis-style: filled sesame;
+  -webkit-text-emphasis-style: filled sesame;
+  text-emphasis-style: filled sesame;
+}
+
 /**
  * from Rouge
  */
