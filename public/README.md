@@ -12,7 +12,7 @@ A dedicated reader for viewing `book.epub` in the browser with its vertical (tat
 | `lib/zip.js` | ZIP extraction (uses the browser's built-in `DecompressionStream`) |
 | `lib/epub.js` | EPUB parsing (OPF, table of contents, stylesheets, fonts) |
 | `lib/pager.js` | Pagination with CSS multi-column layout and reading-position (anchor) management |
-| `lib/search.js` | Full-text search (matches against the body text with ruby removed) |
+| `lib/search.js` | Full-text search (matches body text with ruby removed and normalizes Kyujitai/variants) |
 
 ## Publishing
 
