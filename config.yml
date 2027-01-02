@@ -28,7 +28,7 @@ adp: [
 date: 2026-07-31
 history: [["2026-07-31"]]
 
-debug: true
+debug: false
 
 stylesheet: ["style.css"]
 toclevel: 1

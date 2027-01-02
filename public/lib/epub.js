@@ -19,6 +19,17 @@ const BLOCK_SELECTOR = 'p,h1,h2,h3,h4,h5,h6,li,dt,dd,pre,th,td,figcaption,captio
 export const getBlocks = root => Array.from(root.querySelectorAll(BLOCK_SELECTOR))
     .filter(el => el.localName === 'img' || !el.querySelector(BLOCK_SELECTOR))
 
+// Extracts visible text of an element with ruby annotations (<rt>, <rp>) stripped.
+export const plainText = root => {
+    if (!root) return ''
+    let out = ''
+    const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let node; (node = walker.nextNode());) {
+        if (!node.parentElement?.closest('rt, rp')) out += node.data
+    }
+    return out.trim()
+}
+
 const parseXML = (text, type = 'application/xml') => {
     const doc = new DOMParser().parseFromString(text, type)
     if (doc.querySelector('parsererror')) {
@@ -68,8 +79,10 @@ const splitSelectors = selectorText => {
 }
 
 const scopeSelector = (selector, scope) => {
-    if (/^(html|body)\b/i.test(selector)) return selector.replace(/^(html\s*)?(body)?/i, scope)
-    if (/^:root\b/.test(selector)) return selector.replace(/^:root/, scope)
+    if (/^(?:html(?:\s*>\s*|\s+)body|html|body)(?=$|[\s.#:[>+~])/i.test(selector))
+        return selector.replace(/^(?:html(?:\s*>\s*|\s+)body|html|body)/i, scope)
+    if (/^:root(?=$|[\s.#:[>+~])/.test(selector))
+        return selector.replace(/^:root/, scope)
     return `${scope} ${selector}`
 }
 
@@ -80,11 +93,12 @@ export class Book {
     #blobURLs = new Map()
 
     metadata = {}
-    manifest = new Map() // path → { id, href, type, properties }
+    manifest = new Map() // path → { id, path, type, properties }
     spine = []           // { path, linear, title, size }
     toc = []             // { label, path, fragment, children }
     direction = 'ltr'
     coverPath = null
+    navPath = null
     css = ''             // scoped stylesheet text
     fonts = []           // { family, weight, style, path }
 
@@ -98,6 +112,7 @@ export class Book {
         this.#zip = zip
         const container = parseXML(await zip.text('META-INF/container.xml'))
         const rootfile = container.getElementsByTagNameNS(NS.container, 'rootfile')[0]
+        if (!rootfile) throw new Error('EPUBのcontainer.xmlにrootfileが見つかりません')
         this.#opfPath = rootfile.getAttribute('full-path')
         const opf = parseXML(await zip.text(this.#opfPath))
 
@@ -115,6 +130,10 @@ export class Book {
 
     #readMetadata(opf) {
         const md = opf.getElementsByTagNameNS(NS.opf, 'metadata')[0]
+        if (!md) {
+            this.metadata = { title: '', language: '', identifier: '', creators: [], contributors: [] }
+            return
+        }
         const dc = name => Array.from(md.getElementsByTagNameNS(NS.dc, name))
         const refines = (el, property) => {
             const id = el.getAttribute('id')
@@ -139,7 +158,7 @@ export class Book {
                 id: item.getAttribute('id'),
                 path,
                 type: item.getAttribute('media-type'),
-                properties: (item.getAttribute('properties') ?? '').split(/\s+/),
+                properties: (item.getAttribute('properties') ?? '').split(/\s+/).filter(Boolean),
             })
         }
         const items = [...this.manifest.values()]
@@ -151,6 +170,7 @@ export class Book {
 
     #readSpine(opf) {
         const spine = opf.getElementsByTagNameNS(NS.opf, 'spine')[0]
+        if (!spine) throw new Error('EPUBのOPFにspineが見つかりません')
         this.direction = spine.getAttribute('page-progression-direction') === 'rtl' ? 'rtl' : 'ltr'
         const byId = new Map([...this.manifest.values()].map(i => [i.id, i]))
         for (const ref of spine.getElementsByTagNameNS(NS.opf, 'itemref')) {
@@ -172,7 +192,7 @@ export class Book {
                 const a = Array.from(li.children).find(el => el.localName === 'a' || el.localName === 'span')
                 const href = a?.getAttribute('href')
                 return {
-                    label: text(a),
+                    label: plainText(a),
                     path: href ? resolvePath(href, nav.path) : null,
                     fragment: href ? fragmentOf(href) : '',
                     children: parseList(Array.from(li.children).find(el => el.localName === 'ol')),
@@ -198,6 +218,7 @@ export class Book {
     async #readStyles() {
         const scope = '.epub-body'
         const out = []
+        const seenFonts = new Set()
         for (const item of this.manifest.values()) {
             if (item.type !== 'text/css') continue
             const sheet = new CSSStyleSheet()
@@ -207,12 +228,14 @@ export class Book {
                     if (rule instanceof CSSFontFaceRule) {
                         const src = rule.style.getPropertyValue('src').match(/url\(\s*['"]?([^'")]+)['"]?\s*\)/)
                         if (!src) continue
-                        this.fonts.push({
-                            family: rule.style.getPropertyValue('font-family').replace(/^['"]|['"]$/g, ''),
-                            weight: rule.style.getPropertyValue('font-weight') || 'normal',
-                            style: rule.style.getPropertyValue('font-style') || 'normal',
-                            path: resolvePath(src[1], item.path),
-                        })
+                        const family = rule.style.getPropertyValue('font-family').replace(/^['"]|['"]$/g, '')
+                        const weight = rule.style.getPropertyValue('font-weight') || 'normal'
+                        const style = rule.style.getPropertyValue('font-style') || 'normal'
+                        const path = resolvePath(src[1], item.path)
+                        const key = `${family}|${weight}|${style}|${path}`
+                        if (seenFonts.has(key)) continue
+                        seenFonts.add(key)
+                        this.fonts.push({ family, weight, style, path })
                     } else if (rule instanceof CSSStyleRule) {
                         if (!rule.style.length) continue
                         const selector = splitSelectors(rule.selectorText)
@@ -222,6 +245,12 @@ export class Book {
                         out.push(`@media ${rule.conditionText} {`)
                         convert(rule.cssRules)
                         out.push('}')
+                    } else if (typeof CSSSupportsRule !== 'undefined' && rule instanceof CSSSupportsRule) {
+                        out.push(`@supports ${rule.conditionText} {`)
+                        convert(rule.cssRules)
+                        out.push('}')
+                    } else if (typeof CSSLayerBlockRule !== 'undefined' && rule instanceof CSSLayerBlockRule) {
+                        convert(rule.cssRules)
                     }
                 }
             }
@@ -231,7 +260,8 @@ export class Book {
     }
 
     async loadFonts() {
-        const faces = await Promise.all(this.fonts.map(async f => {
+        const results = await Promise.allSettled(this.fonts.map(async f => {
+            if (!this.#zip.has(f.path)) return null
             const face = new FontFace(f.family, await this.#zip.bytes(f.path), {
                 weight: f.weight === 'bold' ? '700' : f.weight === 'normal' ? '400' : f.weight,
                 style: f.style,
@@ -240,6 +270,11 @@ export class Book {
             document.fonts.add(face)
             return face
         }))
+        const faces = []
+        for (const r of results) {
+            if (r.status === 'fulfilled' && r.value) faces.push(r.value)
+            else if (r.status === 'rejected') console.warn('Font face load failed', r.reason)
+        }
         return faces
     }
 
@@ -262,6 +297,21 @@ export class Book {
             })())
         }
         return this.#sectionCache.get(path)
+    }
+
+    // Extracts subheadings (h2, h3) inside a section with their block index for navigation.
+    async sectionHeadings(index) {
+        const doc = await this.loadSection(index)
+        const body = doc.body ?? doc.getElementsByTagNameNS(NS.xhtml, 'body')[0] ?? doc.documentElement
+        const blocks = getBlocks(body)
+        const headings = []
+        blocks.forEach((el, blockIndex) => {
+            if (el.localName === 'h2' || el.localName === 'h3') {
+                const label = plainText(el)
+                if (label) headings.push({ level: Number(el.localName[1]), label, block: blockIndex })
+            }
+        })
+        return headings
     }
 
     // Builds a fragment ready to be inserted into the reader document.
@@ -300,5 +350,12 @@ export class Book {
 
     spineIndexOf(path) {
         return this.spine.findIndex(s => s.path === path)
+    }
+
+    dispose() {
+        for (const promise of this.#blobURLs.values())
+            promise.then(url => URL.revokeObjectURL(url)).catch(() => {})
+        this.#blobURLs.clear()
+        this.#sectionCache.clear()
     }
 }

@@ -21,6 +21,8 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-left" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
     <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14.5 6-6 6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
 </svg>
 
 <div id="loader" role="status" aria-live="polite">
@@ -37,9 +39,29 @@
     <div id="viewport"><div id="content" class="epub-body"></div></div>
     <div id="running-head" aria-hidden="true"></div>
     <div id="folio" aria-hidden="true"></div>
+    <button id="cover-hint" class="cover-hint" hidden></button>
     <button class="edge-nav edge-left" id="edge-left" tabindex="-1"><svg class="icon"><use href="#i-left"/></svg></button>
     <button class="edge-nav edge-right" id="edge-right" tabindex="-1"><svg class="icon"><use href="#i-right"/></svg></button>
 </main>
+
+<div id="search-nav" role="region" aria-label="検索結果の移動" hidden>
+    <button id="search-nav-list" class="search-nav-query" title="検索結果一覧を開く">
+        <svg class="icon"><use href="#i-search"/></svg>
+        <span id="search-nav-query"></span>
+    </button>
+    <span id="search-nav-count"></span>
+    <div class="search-nav-actions">
+        <button id="search-prev" class="icon-button" aria-label="前の検索結果" title="前の検索結果 (Shift+F3)">
+            <svg class="icon"><use href="#i-up"/></svg>
+        </button>
+        <button id="search-next" class="icon-button" aria-label="次の検索結果" title="次の検索結果 (F3)">
+            <svg class="icon"><use href="#i-down"/></svg>
+        </button>
+        <button id="search-nav-close" class="icon-button" aria-label="検索結果を閉じる" title="閉じる (Esc)">
+            <svg class="icon"><use href="#i-close"/></svg>
+        </button>
+    </div>
+</div>
 
 <header id="topbar" class="chrome">
     <button id="toc-button" class="icon-button" aria-label="目次" title="目次 (T)" aria-controls="toc-panel">
@@ -98,7 +120,7 @@
     </div>
     <form id="search-form" class="search-form" role="search">
         <svg class="icon"><use href="#i-search"/></svg>
-        <input id="search-input" type="search" placeholder="語句を入力" autocomplete="off" enterkeyhint="search" aria-label="検索語">
+        <input id="search-input" type="search" placeholder="語句を入力（新字体でも検索可）" autocomplete="off" enterkeyhint="search" aria-label="検索語">
     </form>
     <p id="search-status" class="search-status" aria-live="polite"></p>
     <ol id="search-results" class="search-results"></ol>
