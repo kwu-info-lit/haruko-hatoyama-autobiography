@@ -34,7 +34,8 @@ export class Pager extends EventTarget {
     #anchor = null // position to keep across relayouts; null = derive from page
     #end
     #range = document.createRange()
-    #renderToken = 0
+    #navToken = 0
+    #activeRender = null
     #turnAnim = null
 
     constructor({ stage, viewport, content, book }) {
@@ -56,10 +57,13 @@ export class Pager extends EventTarget {
 
     async display(section, target = { page: 0 }, { animate = 0 } = {}) {
         section = Math.max(0, Math.min(section, this.book.spine.length - 1))
-        const token = ++this.#renderToken
-        if (section !== this.section) {
-            const ok = await this.#render(section, token)
-            if (!ok) return false
+        const token = ++this.#navToken
+        if (this.#activeRender?.section === section) {
+            const ok = await this.#activeRender.promise
+            if (!ok || token !== this.#navToken) return false
+        } else if (section !== this.section || this.#activeRender) {
+            const ok = await this.#startRender(section)
+            if (!ok || token !== this.#navToken) return false
         }
         this.#goTo(target, { animate })
         return true
@@ -104,32 +108,41 @@ export class Pager extends EventTarget {
 
     // ---- rendering --------------------------------------------------------
 
-    async #render(section, token) {
-        const { fragment, lang, isCover } = await this.book.renderSection(section)
-        if (token !== this.#renderToken) return false
+    #startRender(section) {
+        const render = { section, promise: null }
+        this.#activeRender = render
+        render.promise = (async () => {
+            try {
+                const { fragment, lang, isCover } = await this.book.renderSection(section)
+                if (this.#activeRender !== render) return false
 
-        this.content.style.visibility = 'hidden'
-        this.content.replaceChildren(fragment)
-        this.content.lang = lang ?? ''
-        this.isCover = isCover
-        this.content.classList.toggle('is-cover', isCover)
-        this.#end = document.createElement('div')
-        this.#end.className = 'pager-end'
-        this.#end.setAttribute('aria-hidden', 'true')
-        this.content.append(this.#end)
+                this.content.style.visibility = 'hidden'
+                this.content.replaceChildren(fragment)
+                this.content.lang = lang ?? ''
+                this.isCover = isCover
+                this.content.classList.toggle('is-cover', isCover)
+                this.#end = document.createElement('div')
+                this.#end.className = 'pager-end'
+                this.#end.setAttribute('aria-hidden', 'true')
+                this.content.append(this.#end)
 
-        this.section = section
-        this.#blocks = getBlocks(this.content)
-        this.#allNodeCache.clear()
-        this.#visibleNodeCache.clear()
+                this.#blocks = getBlocks(this.content)
+                this.#allNodeCache.clear()
+                this.#visibleNodeCache.clear()
 
-        await Promise.all(Array.from(this.content.querySelectorAll('img'), img => img.decode().catch(() => {})))
-        if (token !== this.#renderToken) return false
+                await Promise.all(Array.from(this.content.querySelectorAll('img'), img => img.decode().catch(() => {})))
+                if (this.#activeRender !== render) return false
 
-        this.#applyGeometry()
-        this.#measure()
-        this.content.style.visibility = ''
-        return true
+                this.section = section
+                this.#applyGeometry()
+                this.#measure()
+                this.content.style.visibility = ''
+                return true
+            } finally {
+                if (this.#activeRender === render) this.#activeRender = null
+            }
+        })()
+        return render.promise
     }
 
     #computeGeometry() {

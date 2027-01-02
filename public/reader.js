@@ -31,16 +31,17 @@ const storage = {
     },
 }
 
-function sanitizeSettings(raw = {}) {
+function sanitizeSettings(raw) {
+    const s = raw && typeof raw === 'object' ? raw : {}
     const defaultSize = matchMedia('(max-width: 640px)').matches ? 17 : 19
-    const fontSize = FONT_SIZES.includes(raw.fontSize) ? raw.fontSize : defaultSize
+    const fontSize = FONT_SIZES.includes(s.fontSize) ? s.fontSize : defaultSize
     return {
         fontSize,
-        lineHeight: raw.lineHeight in LINE_HEIGHTS ? raw.lineHeight : 'normal',
-        font: VALID_FONTS.has(raw.font) ? raw.font : 'mincho',
-        writing: VALID_WRITING.has(raw.writing) ? raw.writing : 'vertical',
-        ruby: VALID_RUBY.has(raw.ruby) ? raw.ruby : 'on',
-        theme: VALID_THEMES.has(raw.theme) ? raw.theme : 'auto',
+        lineHeight: s.lineHeight in LINE_HEIGHTS ? s.lineHeight : 'normal',
+        font: VALID_FONTS.has(s.font) ? s.font : 'mincho',
+        writing: VALID_WRITING.has(s.writing) ? s.writing : 'vertical',
+        ruby: VALID_RUBY.has(s.ruby) ? s.ruby : 'on',
+        theme: VALID_THEMES.has(s.theme) ? s.theme : 'auto',
     }
 }
 
@@ -346,7 +347,10 @@ class App {
                 case 'ArrowRight': this.goRight(); break
                 case 'ArrowDown': case 'PageDown': this.next(); break
                 case 'ArrowUp': case 'PageUp': this.prev(); break
-                case ' ': e.shiftKey ? this.prev() : this.next(); break
+                case ' ':
+                    if (e.target.closest?.('button, a[href], summary, select, [role="button"]')) return
+                    e.shiftKey ? this.prev() : this.next()
+                    break
                 case 'Home': this.pager.display(this.pager.section, { page: 0 }); break
                 case 'End': this.pager.display(this.pager.section, { page: 'last' }); break
                 case 't': case 'T': this.openPanel('toc'); break
@@ -652,14 +656,13 @@ class App {
         const status = $('#search-status')
         const list = $('#search-results')
         list.replaceChildren()
+        this.#dismissSearchNav()
         this.#searchQuery = query
         this.#searchHits = []
         this.#searchTotal = 0
-        this.#searchHitIndex = -1
         this.#searchButtons = []
 
         if (!query) {
-            this.#dismissSearchNav()
             status.textContent = '旧字体・異体字も現代の漢字で検索できます'
             return
         }
@@ -720,8 +723,10 @@ class App {
 
     #stepSearchHit(delta) {
         if (!this.#searchHits.length) return
-        const base = this.#searchHitIndex < 0 ? 0 : this.#searchHitIndex
-        this.#showHitByIndex(base + delta)
+        const next = this.#searchHitIndex < 0
+            ? (delta > 0 ? 0 : this.#searchHits.length - 1)
+            : this.#searchHitIndex + delta
+        this.#showHitByIndex(next)
     }
 
     #renderSearchNav() {
